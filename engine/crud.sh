@@ -47,3 +47,34 @@ insert_record() (
     _dbms_require_unique_key "$base.data" "$1" || return
     _dbms_rewrite_data "$base.data" _dbms_append_row "$@"
 )
+
+_dbms_resolve_column() {
+    _dbms_validate_identifier column "$1" || return
+    if ! _dbms_find_column "$1"; then
+        _dbms_error 8 "Unknown column: $1"
+    fi
+}
+
+select_records() (
+    if (( $# != 2 && $# != 4 )); then
+        _dbms_error 8 'Usage: select_records db table [column value]'
+        return
+    fi
+    local db=$1 table=$2 base
+    local -a _dbms_columns _dbms_types fields
+    local _dbms_column_index row
+    _dbms_open_table "$db" "$table" -s || return
+    base=$(_dbms_table_path "$db" "$table")
+    if (( $# == 2 )); then
+        cat -- "$base.data" || return 1
+        return
+    fi
+    _dbms_load_schema "$base.schema" || return
+    _dbms_resolve_column "$3" || return
+    while IFS= read -r row || [[ -n $row ]]; do
+        IFS='|' read -r -a fields <<< "$row"
+        if [ "${fields[_dbms_column_index]-}" = "$4" ]; then
+            printf '%s\n' "$row" || return 1
+        fi
+    done < "$base.data"
+)
