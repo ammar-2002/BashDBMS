@@ -115,3 +115,27 @@ update_record() (
     _dbms_validate_value "${_dbms_types[_dbms_column_index]}" "$value" || return
     _dbms_rewrite_data "$base.data" _dbms_update_rows "$key" "$_dbms_column_index" "$value"
 )
+
+_dbms_delete_rows() {
+    local file=$1 key=$2 row found=0
+    while IFS= read -r row || [[ -n $row ]]; do
+        if [ "${row%%|*}" = "$key" ]; then
+            found=1
+        else
+            printf '%s\n' "$row" || return 1
+        fi
+    done < "$file" || return 1
+    if (( ! found )); then
+        _dbms_error 9 "Record does not exist: $key"
+    fi
+}
+
+delete_record() (
+    if (( $# != 3 )); then
+        _dbms_error 8 'Usage: delete_record db table pk_value'
+        return
+    fi
+    local db=$1 table=$2 key=$3
+    _dbms_open_table "$db" "$table" -x || return
+    _dbms_rewrite_data "$(_dbms_table_path "$db" "$table").data" _dbms_delete_rows "$key"
+)
