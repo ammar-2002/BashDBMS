@@ -78,3 +78,40 @@ select_records() (
         fi
     done < "$base.data"
 )
+
+_dbms_update_rows() {
+    local file=$1 key=$2 index=$3 value=$4 row found=0
+    local -a fields
+    while IFS= read -r row || [[ -n $row ]]; do
+        if [ "${row%%|*}" = "$key" ]; then
+            if (( index == 0 )) && [ "$value" != "$key" ]; then
+                _dbms_require_unique_key "$file" "$value" || return
+            fi
+            IFS='|' read -r -a fields <<< "$row"
+            fields[index]=$value
+            _dbms_print_record "${fields[@]}" || return 1
+            found=1
+        else
+            printf '%s\n' "$row" || return 1
+        fi
+    done < "$file" || return 1
+    if (( ! found )); then
+        _dbms_error 9 "Record does not exist: $key"
+    fi
+}
+
+update_record() (
+    if (( $# != 5 )); then
+        _dbms_error 8 'Usage: update_record db table pk_value column new_value'
+        return
+    fi
+    local db=$1 table=$2 key=$3 column=$4 value=$5 base
+    local -a _dbms_columns _dbms_types
+    local _dbms_column_index
+    _dbms_open_table "$db" "$table" -x || return
+    base=$(_dbms_table_path "$db" "$table")
+    _dbms_load_schema "$base.schema" || return
+    _dbms_resolve_column "$column" || return
+    _dbms_validate_value "${_dbms_types[_dbms_column_index]}" "$value" || return
+    _dbms_rewrite_data "$base.data" _dbms_update_rows "$key" "$_dbms_column_index" "$value"
+)
