@@ -32,18 +32,20 @@ _dbms_load_schema() {
             _dbms_error 8 "Invalid column name: $name"
             return
         fi
-        if _dbms_find_column "$name"; then
-            _dbms_error 8 "Duplicate column name: $name"
-            return
-        fi
-        if (( ${#_dbms_columns[@]} == 0 )); then
+        if [[ -z ${_dbms_columns[0]+set} ]]; then
             if [[ $key != PK ]]; then
                 _dbms_error 8 'The first column must be the primary key'
                 return
             fi
-        elif [[ $key != NONE ]]; then
-            _dbms_error 8 'Only the first column may be the primary key'
-            return
+        else
+            if _dbms_find_column "$name"; then
+                _dbms_error 8 "Duplicate column name: $name"
+                return
+            fi
+            if [[ $key != NONE ]]; then
+                _dbms_error 8 'Only the first column may be the primary key'
+                return
+            fi
         fi
         _dbms_columns+=("$name")
         _dbms_types+=("$type")
@@ -54,7 +56,7 @@ _dbms_load_schema() {
 _dbms_find_column() {
     local index
     for index in "${!_dbms_columns[@]}"; do
-        if [[ ${_dbms_columns[index]} == "$1" ]]; then
+        if [ "${_dbms_columns[index]}" = "$1" ]; then
             _dbms_column_index=$index
             return 0
         fi

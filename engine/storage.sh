@@ -32,7 +32,8 @@ _dbms_lock_root() {
     lock_dir=${DB_ROOT%/}/.locks
     if [[ ! -d $DB_ROOT || -L $lock_dir ]] ||
         ! mkdir -p -- "$lock_dir" ||
-        [[ -L $lock_dir/.root.lock ]] ||
+        [[ -L $lock_dir/.root.lock ||
+           ( -e $lock_dir/.root.lock && ! -f $lock_dir/.root.lock ) ]] ||
         ! exec 8>>"$lock_dir/.root.lock" ||
         ! flock "$mode" 8; then
         _dbms_error 1 'Cannot acquire the root lock'
@@ -48,7 +49,8 @@ _dbms_lock_database() {
         return
     fi
     lock_file=${DB_ROOT%/}/.locks/$db.lock
-    if [[ -L $lock_file ]] || ! exec 9>>"$lock_file" || ! flock "$mode" 9; then
+    if [[ -L $lock_file || ( -e $lock_file && ! -f $lock_file ) ]] ||
+        ! exec 9>>"$lock_file" || ! flock "$mode" 9; then
         _dbms_error 1 "Cannot acquire lock for database: $db"
     fi
 }
@@ -67,6 +69,8 @@ _dbms_open_database() {
         _dbms_error 1 "Invalid database directory: $db"
     elif [[ ! -d $path ]]; then
         _dbms_error 2 "Database does not exist: $db"
+    elif [[ ! -x $path ]]; then
+        _dbms_error 1 "Cannot access database: $db"
     fi
 }
 

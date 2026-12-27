@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # shellcheck source=engine/table.sh
-source "${BASH_SOURCE[0]%/*}/table.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/table.sh"
 
 # Prepare a complete replacement under the caller's exclusive database lock.
 _dbms_rewrite_data() (

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
 # shellcheck source=engine/storage.sh
-source "${BASH_SOURCE[0]%/*}/storage.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/storage.sh"
 # shellcheck source=engine/schema.sh
-source "${BASH_SOURCE[0]%/*}/schema.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/schema.sh"
 # shellcheck source=engine/validation.sh
-source "${BASH_SOURCE[0]%/*}/validation.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/validation.sh"
 
 _dbms_check_table_files() {
     local base=$1
@@ -50,7 +50,8 @@ create_table() (
     trap 'if [[ -n $created_data && ! -f $base.schema ]]; then
               _dbms_remove_temp "$created_data"
           fi
-          _dbms_remove_temp "${schema_tmp:+"$schema_tmp"}" "${data_tmp:+"$data_tmp"}"' EXIT
+          if [[ -n $schema_tmp ]]; then _dbms_remove_temp "$schema_tmp"; fi
+          if [[ -n $data_tmp ]]; then _dbms_remove_temp "$data_tmp"; fi' EXIT
     schema_tmp=$(_dbms_make_temp "${base%/*}") &&
         cat -- "$schema_file" > "$schema_tmp" || return 1
     _dbms_load_schema "$schema_tmp" || return

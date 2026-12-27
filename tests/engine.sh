@@ -46,6 +46,13 @@ expect_clean() {
 }
 
 expect_output '' list_tables empty
+(
+    cd -- "$project_dir/engine"
+    expect_output '' bash -c 'source crud.sh; list_tables empty'
+)
+mkfifo -- "$DB_ROOT/.locks/blocked.lock"
+expect_status 1 list_tables blocked
+rm -- "$DB_ROOT/.locks/blocked.lock"
 expect_status 2 list_tables missing
 expect_status 3 get_schema demo missing
 expect_status 3 drop_table demo missing
