@@ -85,3 +85,32 @@ connect_database() {
         fi
     ) 9>>"$DB_ROOT/.root.lock"
 }
+
+# Usage: drop_database <db>    (the UI must confirm first)
+drop_database() {
+    if (( $# != 1 )); then
+        printf 'drop_database: expected 1 argument\n' >&2
+        return 8
+    fi
+
+    local db=$1
+
+    if ! validate_identifier "$db"; then
+        printf 'Invalid database name: %s\n' "$db" >&2
+        return 8
+    fi
+
+    (
+        flock -x 9 || exit 1                      # root lock first
+        exec 8>>"$DB_ROOT/.$db.lock" || exit 1
+        flock -x 8 || exit 1                      # then database lock
+
+        if [[ ! -d "$DB_ROOT/$db" ]]; then
+            printf 'Database does not exist: %s\n' "$db" >&2
+            exit 2
+        fi
+
+        # ${var:?} aborts if empty, so this can never become "rm -rf /".
+        rm -rf -- "${DB_ROOT:?}/${db:?}" || exit 1
+    ) 9>>"$DB_ROOT/.root.lock"
+}
