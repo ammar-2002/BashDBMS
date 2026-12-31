@@ -61,3 +61,27 @@ list_databases() {
         exit 0
     ) 9>>"$DB_ROOT/.root.lock"
 }
+
+# Usage: connect_database <db>    (only checks that it exists)
+connect_database() {
+    if (( $# != 1 )); then
+        printf 'connect_database: expected 1 argument\n' >&2
+        return 8
+    fi
+
+    local db=$1
+
+    if ! validate_identifier "$db"; then
+        printf 'Invalid database name: %s\n' "$db" >&2
+        return 8
+    fi
+
+    (
+        flock -s 9 || exit 1
+
+        if [[ ! -d "$DB_ROOT/$db" ]]; then
+            printf 'Database does not exist: %s\n' "$db" >&2
+            exit 2
+        fi
+    ) 9>>"$DB_ROOT/.root.lock"
+}

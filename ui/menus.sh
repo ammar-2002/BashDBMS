@@ -30,6 +30,22 @@ ui_list_databases() {
     fi
 }
 
+ui_connect_database() {
+    local name status
+
+    read -r -p "Database name: " name || { printf '\n'; return 0; }
+
+    connect_database "$name" 2>/dev/null
+    status=$?
+
+    case "$status" in
+        0) database_menu "$name" ;;
+        2) print_error "Database '$name' does not exist." ;;
+        8) print_error "Invalid database name." ;;
+        *) print_error "Could not connect to the database." ;;
+    esac
+}
+
 main_menu() {
     local choice
 
@@ -47,8 +63,7 @@ main_menu() {
         case "$choice" in
             1) ui_create_database ;;
             2) ui_list_databases ;;
-            # Temporary: "demo" is a placeholder until connect_database exists.
-            3) database_menu "demo" ;;
+            3) ui_connect_database ;;
             4) print_info "Drop Database: not implemented yet." ;;
             5) print_info "Goodbye!"; return 0 ;;
             *) print_error "Invalid choice. Enter a number from 1 to 5." ;;
