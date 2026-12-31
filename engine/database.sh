@@ -34,3 +34,30 @@ create_database() {
         fi
     ) 9>>"$DB_ROOT/.root.lock"
 }
+
+# Usage: list_databases    (prints one name per line)
+list_databases() {
+    if (( $# != 0 )); then
+        printf 'list_databases: expected no arguments\n' >&2
+        return 8
+    fi
+
+    (
+        flock -s 9 || exit 1                  # shared lock: readers can overlap
+
+        if [[ ! -r $DB_ROOT || ! -x $DB_ROOT ]]; then
+            printf 'Cannot read the storage directory\n' >&2
+            exit 1
+        fi
+
+        shopt -s nullglob                     # no match gives an empty loop
+        for dir in "$DB_ROOT"/*/; do
+            name=${dir%/}                     # drop the trailing slash
+            name=${name##*/}                  # drop the path before the name
+            if validate_identifier "$name"; then
+                printf '%s\n' "$name"
+            fi
+        done
+        exit 0
+    ) 9>>"$DB_ROOT/.root.lock"
+}

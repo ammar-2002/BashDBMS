@@ -17,6 +17,19 @@ ui_create_database() {
     esac
 }
 
+ui_list_databases() {
+    local output
+
+    if ! output=$(list_databases 2>/dev/null); then
+        print_error "Could not list the databases."
+    elif [[ -z $output ]]; then
+        print_info "No databases yet."
+    else
+        print_title "Databases"
+        print_info "$output"
+    fi
+}
+
 main_menu() {
     local choice
 
@@ -33,7 +46,7 @@ main_menu() {
 
         case "$choice" in
             1) ui_create_database ;;
-            2) print_info "List Databases: not implemented yet." ;;
+            2) ui_list_databases ;;
             # Temporary: "demo" is a placeholder until connect_database exists.
             3) database_menu "demo" ;;
             4) print_info "Drop Database: not implemented yet." ;;
