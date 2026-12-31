@@ -1,5 +1,22 @@
 # Interactive menus.
 
+ui_create_database() {
+    local name status
+
+    read -r -p "Database name: " name || { printf '\n'; return 0; }
+
+    # Engine messages are hidden; the exit code picks a friendly message.
+    create_database "$name" 2>/dev/null
+    status=$?
+
+    case "$status" in
+        0) print_info "Database '$name' created." ;;
+        4) print_error "Database '$name' already exists." ;;
+        8) print_error "Invalid name. Use letters, digits and _, not starting with a digit." ;;
+        *) print_error "Could not create the database." ;;
+    esac
+}
+
 main_menu() {
     local choice
 
@@ -15,7 +32,7 @@ main_menu() {
         read -r -p "Choose [1-5]: " choice || { printf '\n'; return 0; }
 
         case "$choice" in
-            1) print_info "Create Database: not implemented yet." ;;
+            1) ui_create_database ;;
             2) print_info "List Databases: not implemented yet." ;;
             # Temporary: "demo" is a placeholder until connect_database exists.
             3) database_menu "demo" ;;
