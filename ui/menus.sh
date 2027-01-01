@@ -207,6 +207,149 @@ ui_drop_table() {
     fi
 }
 
+# ---- Record screens ----
+
+record_error() {
+    case "$1" in
+        2) print_error "The database no longer exists." ;;
+        3) print_error "That table does not exist." ;;
+        5) print_error "Wrong data type." ;;
+        6) print_error "That primary key already exists." ;;
+        7) print_error "The value breaks a table rule." ;;
+        8) print_error "Invalid input." ;;
+        9) print_error "Record not found." ;;
+        *) print_error "The operation failed." ;;
+    esac
+}
+
+# True if the engine function has been loaded.
+engine_ready() {
+    declare -F "$1" >/dev/null && return 0
+    print_info "This feature is not available yet."
+    return 1
+}
+
+# Asks for a table and fills the caller's: table, names, types.
+ask_table() {
+    local db=$1 output status name type rest
+
+    read -r -p "Table name: " table || return 1
+    output=$(get_schema "$db" "$table" 2>/dev/null)
+    status=$?
+    if (( status != 0 )); then table_error "$status" "$table"; return 1; fi
+
+    names=() types=()
+    while IFS=: read -r name type rest; do
+        names+=("$name")
+        types+=("$type")
+    done <<< "$output"
+}
+
+# Asks until the value matches the type. The result goes in the caller's: value.
+ask_value() {
+    local label=$1 type=$2
+
+    while true; do
+        # IFS= keeps leading and trailing spaces exactly as typed.
+        IFS= read -r -p "$label ($type): " value || return 1
+        validate_value "$type" "$value" && return 0
+        print_error "Enter a non-empty $type value without '|'."
+    done
+}
+
+ui_insert() {
+    local db=$1 table value i status
+    local -a names=() types=() values=()
+
+    engine_ready insert_record || return 0
+    ask_table "$db" || return 0
+
+    for i in "${!names[@]}"; do
+        ask_value "${names[i]}" "${types[i]}" || return 0
+        values+=("$value")
+    done
+
+    insert_record "$db" "$table" "${values[@]}" 2>/dev/null
+    status=$?
+    if (( status == 0 )); then print_info "Record inserted."; else record_error "$status"; fi
+}
+
+ui_select() {
+    local db=$1 table column value rows header status i found=""
+    local -a names=() types=() filter=()
+
+    engine_ready select_records || return 0
+    ask_table "$db" || return 0
+
+    print_info "Columns: ${names[*]}"
+    read -r -p "Filter by column (Enter for all rows): " column || return 0
+
+    if [[ -n $column ]]; then
+        for i in "${!names[@]}"; do
+            [[ ${names[i]} == "$column" ]] && found=${types[i]}
+        done
+        if [[ -z $found ]]; then print_error "No such column."; return 0; fi
+        ask_value "$column" "$found" || return 0
+        filter=("$column" "$value")
+    fi
+
+    rows=$(select_records "$db" "$table" "${filter[@]}" 2>/dev/null)
+    status=$?
+    if (( status != 0 )); then record_error "$status"; return 0; fi
+    if [[ -z $rows ]]; then print_info "No records found."; return 0; fi
+
+    header=$(IFS='|'; printf '%s' "${names[*]}")
+    printf '%s\n%s\n' "$header" "$rows" | print_rows
+}
+
+ui_update() {
+    local db=$1 table column value key status i found=""
+    local -a names=() types=()
+
+    engine_ready update_record || return 0
+    ask_table "$db" || return 0
+
+    ask_value "Primary key ${names[0]}" "${types[0]}" || return 0
+    key=$value
+
+    print_info "Columns: ${names[*]:1}"
+    read -r -p "Column to update: " column || return 0
+    for (( i = 1; i < ${#names[@]}; i++ )); do
+        [[ ${names[i]} == "$column" ]] && found=${types[i]}
+    done
+    if [[ -z $found ]]; then print_error "Choose one of the listed columns."; return 0; fi
+
+    ask_value "New $column" "$found" || return 0
+
+    update_record "$db" "$table" "$key" "$column" "$value" 2>/dev/null
+    status=$?
+    if (( status == 0 )); then print_info "Record updated."; else record_error "$status"; fi
+}
+
+ui_delete() {
+    local db=$1 table value key row answer status
+    local -a names=() types=()
+
+    engine_ready delete_record || return 0
+    ask_table "$db" || return 0
+
+    ask_value "Primary key ${names[0]}" "${types[0]}" || return 0
+    key=$value
+
+    row=$(select_records "$db" "$table" "${names[0]}" "$key" 2>/dev/null)
+    status=$?
+    if (( status != 0 )); then record_error "$status"; return 0; fi
+    if [[ -z $row ]]; then record_error 9; return 0; fi
+
+    print_info "$row"
+    read -r -p "Delete this record? [y/N]: " answer || return 0
+    if [[ $answer != [yY] ]]; then print_info "Cancelled."; return 0; fi
+
+    delete_record "$db" "$table" "$key" 2>/dev/null
+    status=$?
+    if (( status == 0 )); then print_info "Record deleted."; else record_error "$status"; fi
+}
+
 main_menu() {
     local choice
 
@@ -255,10 +398,10 @@ database_menu() {
             1) ui_create_table "$db" ;;
             2) ui_list_tables "$db" ;;
             3) ui_drop_table "$db" ;;
-            4) print_info "Insert into Table: not implemented yet." ;;
-            5) print_info "Select from Table: not implemented yet." ;;
-            6) print_info "Delete from Table: not implemented yet." ;;
-            7) print_info "Update Row: not implemented yet." ;;
+            4) ui_insert "$db" ;;
+            5) ui_select "$db" ;;
+            6) ui_delete "$db" ;;
+            7) ui_update "$db" ;;
             8) ui_describe_table "$db" ;;
             9) return 0 ;;
             *) print_error "Invalid choice. Enter a number from 1 to 9." ;;
