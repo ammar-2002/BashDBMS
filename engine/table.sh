@@ -1,6 +1,6 @@
 #!/usr/bin/bash
 
-function create_table()
+function _create_table_unlocked()
 {
     if (( $# < 3 )); then
         echo "Insufficient arguments" >&2
@@ -110,4 +110,105 @@ function create_table()
     fi
 
     return 0
+}
+
+# ---- Locking and registry helpers ----
+
+# Usage: _with_db_lock <-s|-x> <db> <command...>
+_with_db_lock() {
+    local mode=$1 db=$2
+    shift 2
+
+    validate_identifier "$db" || return 8
+
+    (
+        flock -s 9 || exit 1                      # root: blocks drop_database
+        [[ -d "$DB_ROOT/$db" ]] || exit 2
+        exec 8>>"$DB_ROOT/.$db.lock" || exit 1
+        flock "$mode" 8 || exit 1
+        "$@"
+    ) 9>>"$DB_ROOT/.root.lock"
+}
+
+# Prints registered table names. Returns 1 if the registry is missing or malformed.
+_read_registry() {
+    local registry="$DB_ROOT/$1/$1.schema"
+    local name schema_file data_file extra
+    local -A seen=()
+    local -a names=()
+
+    [[ -f $registry && -r $registry ]] || return 1
+
+    while IFS=: read -r name schema_file data_file extra || [[ -n $name ]]; do
+        validate_identifier "$name" || return 1
+        [[ $schema_file == "$name.table.schema" && $data_file == "$name.data" &&
+           -z $extra && -z ${seen[$name]:-} ]] || return 1
+        seen[$name]=1
+        names+=("$name")
+    done < "$registry"
+
+    if (( ${#names[@]} > 0 )); then
+        printf '%s\n' "${names[@]}"
+    fi
+}
+
+# Returns 0 if registered, 3 if not, 1 if the registry is bad.
+_table_registered() {
+    local names
+    names=$(_read_registry "$1") || return 1
+    grep -Fxq -- "$2" <<< "$names" || return 3
+}
+
+_get_schema_unlocked() {
+    local db=$1 table=$2
+
+    _table_registered "$db" "$table" || return $?
+    [[ -f "$DB_ROOT/$db/$table.table.schema" && -f "$DB_ROOT/$db/$table.data" ]] || return 1
+    cat -- "$DB_ROOT/$db/$table.table.schema"
+}
+
+_drop_table_unlocked() {
+    local db=$1 table=$2
+    local folder="$DB_ROOT/$db"
+    local temp
+
+    _table_registered "$db" "$table" || return $?
+
+    # Unregister first (atomic), then delete the files.
+    temp=$(mktemp "$folder/.registry.XXXXXX") || return 1
+    if ! awk -F: -v name="$table" '$1 != name' "$folder/$db.schema" > "$temp" ||
+       ! mv -f -- "$temp" "$folder/$db.schema"; then
+        rm -f -- "$temp"
+        return 1
+    fi
+
+    rm -f -- "$folder/$table.table.schema" "$folder/$table.data" || return 1
+}
+
+# ---- Public functions ----
+
+# Usage: create_table <db> <table> <column_definition...>
+create_table() {
+    (( $# >= 3 )) || return 8
+    _with_db_lock -x "$1" _create_table_unlocked "$@"
+}
+
+# Usage: list_tables <db>
+list_tables() {
+    (( $# == 1 )) || return 8
+    _with_db_lock -s "$1" _read_registry "$1"
+}
+
+# Usage: get_schema <db> <table>
+get_schema() {
+    (( $# == 2 )) || return 8
+    validate_identifier "$2" || return 8
+    _with_db_lock -s "$1" _get_schema_unlocked "$@"
+}
+
+# Usage: drop_table <db> <table>    (the UI must confirm first)
+drop_table() {
+    (( $# == 2 )) || return 8
+    validate_identifier "$2" || return 8
+    _with_db_lock -x "$1" _drop_table_unlocked "$@"
 }
